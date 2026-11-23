@@ -18,10 +18,12 @@ from datetime import date, timedelta
 from dotenv import load_dotenv
 from groq import Groq
 
+from app.llm_config import GROQ_MODEL
+
 load_dotenv()
 
 client = Groq(api_key=os.environ["GROQ_API_KEY"])
-GENERATION_MODEL = "llama-3.3-70b-versatile"
+GENERATION_MODEL = GROQ_MODEL
 
 
 # ------------------------------------------------------------------
@@ -422,10 +424,18 @@ Write 2-3 sentences of warm, encouraging, constructive feedback.
                 {"role": "user", "content": prompt},
             ],
             temperature=0.5,
-            max_tokens=200,
+            # gpt-oss is a reasoning model: hidden reasoning tokens count
+            # against max_tokens, so keep reasoning light and leave headroom
+            # or the visible answer can come back truncated/empty.
+            reasoning_effort="low",
+            max_tokens=400,
         )
-        return response.choices[0].message.content.strip()
-    except Exception:
+        feedback = (response.choices[0].message.content or "").strip()
+        if not feedback:
+            raise ValueError("Groq returned empty feedback")
+        return feedback
+    except Exception as exc:
+        print(f"[behavior_engine] Groq feedback failed, using fallback -- {type(exc).__name__}: {exc}")
         # Fallback if Groq fails -- still return something useful
         return (
             f"Your behavior score is {overall}/100. "

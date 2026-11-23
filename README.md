@@ -17,7 +17,7 @@ backtest/simulation engine, the portfolio/transactions ledger, and the two LLM-b
 - **pgvector** — Postgres extension used for similarity search over embedded educational content
   (the Learning Agent's RAG retrieval step)
 - **SQLAlchemy** — ORM / query layer
-- **Groq** (`llama-3.3-70b-versatile`) — text generation for the Learning Agent's RAG answers and
+- **Groq** (`openai/gpt-oss-120b` by default, set via `GROQ_MODEL`) — text generation for the Learning Agent's RAG answers and
   the Strategy Agent's learning-path generation
 - **Google Gemini** (`gemini-embedding-001`) — embeddings only (both for indexing educational
   content and for embedding user questions at query time)
@@ -86,6 +86,7 @@ Create a `.env` file in the project root:
 DATABASE_URL=postgresql://user:password@localhost:5432/finsight
 GEMINI_API_KEY=your_gemini_api_key
 GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
 NEWS_API_KEY=your_newsapi_key
 ```
 
@@ -94,6 +95,7 @@ NEWS_API_KEY=your_newsapi_key
 | `DATABASE_URL` | Everything | Postgres connection string |
 | `GEMINI_API_KEY` | `/learning/ask`, `scripts/embed_content.py` | Embeddings for RAG retrieval |
 | `GROQ_API_KEY` | `/learning/ask`, `/users/{id}/strategy` | LLM text generation |
+| `GROQ_MODEL` | `/learning/ask`, `/users/{id}/strategy`, `/simulate/{id}/analyze` | Groq model id (optional, defaults to `openai/gpt-oss-120b`) |
 | `NEWS_API_KEY` | `scripts/news_agent.py` | Market news ingestion (standalone script, not a live endpoint) |
 
 ## API Endpoints

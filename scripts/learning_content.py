@@ -2,7 +2,7 @@
 scripts/learning_content.py
 
 Generates learning module content (article + 10-question quiz) for the
-FinSight financial literacy platform using Groq (llama-3.3-70b-versatile).
+FinSight financial literacy platform using Groq (model from the GROQ_MODEL env var).
 
 Content is written for Indian retail investors: simple language, Indian
 examples (Reliance, HDFC Bank, Nifty 50, SIP, rupee amounts).
@@ -28,7 +28,7 @@ from groq import Groq
 
 load_dotenv()
 
-GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_MODEL = os.environ.get("GROQ_MODEL") or "openai/gpt-oss-120b"
 PASS_THRESHOLD = 7  # out of 10
 
 MODULES = [

@@ -20,6 +20,7 @@ from groq import Groq
 from sqlalchemy import text
 
 from app.database import engine
+from app.llm_config import GROQ_MODEL
 
 load_dotenv()
 
@@ -27,7 +28,7 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 groq_client = Groq(api_key=os.environ["GROQ_API_KEY"])
 
 EMBEDDING_MODEL = "gemini-embedding-001"
-GENERATION_MODEL = "llama-3.3-70b-versatile"
+GENERATION_MODEL = GROQ_MODEL
 EMBEDDING_DIMENSIONS = 1536
 
 

@@ -15,13 +15,12 @@ import json
 from dotenv import load_dotenv
 from groq import Groq
 
+from app.llm_config import GROQ_MODEL
+
 load_dotenv()
 
 client = Groq(api_key=os.environ["GROQ_API_KEY"])
-# llama-3.3-70b-versatile was retired from Groq's catalog (calls started
-# 404ing with model_not_found) -- gpt-oss-120b is the current strongest
-# general-purpose model on this account, see `client.models.list()`.
-GENERATION_MODEL = "openai/gpt-oss-120b"
+GENERATION_MODEL = GROQ_MODEL
 
 
 # ------------------------------------------------------------------
