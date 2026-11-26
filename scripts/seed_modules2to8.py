@@ -3,14 +3,16 @@ Seeds learning modules 2-8 (SIP through Cutting Losses Early) directly into
 Neon -- module 1 ("Emergency Fund Building") is already there, see
 scripts/seed_module1.py for that one.
 
-Connects straight to the Neon DATABASE_URL used by migrate_to_neon.py rather
-than app.database.engine, since app/.env's DATABASE_URL still points at the
-local Postgres instance.
-"""
-from sqlalchemy import create_engine, text
+Writes to whatever DATABASE_URL points at (via app.database, same as
+seed_module1.py). To seed Neon, run with DATABASE_URL set to the Neon URL.
+Never hardcode connection strings here -- this file is committed.
 
-NEON_URL = "postgresql://neondb_owner:npg_L9s3QfwpbyMX@ep-cool-dust-aznthne3-pooler.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
-engine = create_engine(NEON_URL)
+Usage (from the project root):
+    python -m scripts.seed_modules2to8
+"""
+from sqlalchemy import text
+
+from app.database import engine
 
 
 # ============================================================

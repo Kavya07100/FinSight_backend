@@ -169,3 +169,8 @@ class EmbeddedContent(Base):
     # actually build the Learning Agent. Not needed for Phase 1.
     tags = Column(ARRAY(Text), default=list)
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+    # Added by app/rag_store.ensure_schema(): page range for paginated
+    # sources (SEBI PDFs) and a hash used to skip duplicate chunks.
+    page_number = Column(Integer)
+    page_end = Column(Integer)
+    content_hash = Column(Text, unique=True)

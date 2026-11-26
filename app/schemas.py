@@ -123,9 +123,17 @@ class LearningAskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
+class LearningSourceOut(BaseModel):
+    title: str                    # e.g. module name, SEBI document name, news headline
+    source_type: str              # 'module' | 'sebi' | 'literacy_content' | 'news'
+    page: int | None = None       # SEBI PDFs only: first page the passage comes from
+    page_end: int | None = None   # SEBI PDFs only: last page (== page if one page)
+    label: str                    # display-ready, e.g. "SEBI Investor Handbook, p. 12"
+
+
 class LearningAskResponse(BaseModel):
     answer: str
-    sources: list[str]
+    sources: list[LearningSourceOut]
 
 # ============================================================
 # Learning Modules (article + quiz)
@@ -177,6 +185,11 @@ class XPOut(BaseModel):
     level: int
     xp_to_next_level: int
     level_label: str
+
+
+class LearningProgressOut(BaseModel):
+    completed_steps: list[int]
+    total_xp: int
 
 
 # ============================================================

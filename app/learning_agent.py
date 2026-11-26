@@ -63,9 +63,10 @@ def retrieve_relevant_content(question: str, top_k: int = 3) -> list[dict]:
     with engine.connect() as conn:
         rows = conn.execute(
             text("""
-                SELECT title, content, tags,
+                SELECT title, content, tags, source, page_number, page_end,
                        embedding <=> CAST(:query_embedding AS vector) AS distance
                 FROM embedded_content
+                WHERE embedding IS NOT NULL
                 ORDER BY distance ASC
                 LIMIT :top_k
             """),
@@ -73,9 +74,48 @@ def retrieve_relevant_content(question: str, top_k: int = 3) -> list[dict]:
         ).fetchall()
 
     return [
-        {"title": r.title, "content": r.content, "tags": r.tags, "distance": float(r.distance)}
+        {
+            "title": r.title,
+            "content": r.content,
+            "tags": r.tags,
+            "source_type": r.source,
+            "page": r.page_number,
+            "page_end": r.page_end,
+            "distance": float(r.distance),
+        }
         for r in rows
     ]
+
+
+def source_label(r: dict) -> str:
+    """'SEBI Investor Handbook, p. 12' / 'pp. 12-13'; title alone if unpaginated."""
+    title = r["title"] or "Untitled"
+    page, page_end = r.get("page"), r.get("page_end")
+    if page is None:
+        return title
+    if page_end is None or page_end == page:
+        return f"{title}, p. {page}"
+    return f"{title}, pp. {page}-{page_end}"
+
+
+def build_sources(retrieved: list[dict]) -> list[dict]:
+    """One entry per distinct passage location, in relevance order -- two
+    chunks from the same unpaginated module collapse into one source."""
+    sources, seen = [], set()
+    for r in retrieved:
+        label = source_label(r)
+        key = (r["source_type"], label)
+        if key in seen:
+            continue
+        seen.add(key)
+        sources.append({
+            "title": r["title"] or "Untitled",
+            "source_type": r["source_type"],
+            "page": r["page"],
+            "page_end": r["page_end"],
+            "label": label,
+        })
+    return sources
 
 
 def generate_answer(question: str, top_k: int = 3) -> dict:
@@ -94,7 +134,7 @@ def generate_answer(question: str, top_k: int = 3) -> dict:
         }
 
     context = "\n\n".join(
-        f"[{r['title']}]\n{r['content']}" for r in retrieved
+        f"[{source_label(r)}]\n{r['content']}" for r in retrieved
     )
 
     prompt = (
@@ -113,7 +153,7 @@ def generate_answer(question: str, top_k: int = 3) -> dict:
 
     return {
         "answer": response.choices[0].message.content,
-        "sources": [r["title"] for r in retrieved],
+        "sources": build_sources(retrieved),
     }
 
 

@@ -2,6 +2,7 @@ import random
 import re
 import time
 import uuid
+from contextlib import asynccontextmanager
 import yfinance as yf
 from datetime import date, datetime, timezone
 from fastapi import FastAPI, Depends, HTTPException
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, text
 
 from . import models, schemas
-from .database import get_db
+from .database import get_db, engine
+from .rag_store import ensure_schema
 from .portfolio_service import compute_risk_profile, RiskProfileInput
 from .backtest_engine import Trade, run_backtest
 from .price_data import get_price_data
@@ -29,7 +31,20 @@ MODULES_ORDER = [
     "When to Sell: Cutting Losses Early",
 ]
 
-app = FastAPI(title="FinSight API", version="0.1.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # /learning/ask reads embedded_content's page/hash columns -- add them
+    # if this database predates them (idempotent; no-op once present). A
+    # DB hiccup here is logged rather than blocking the whole API from booting.
+    try:
+        with engine.begin() as conn:
+            ensure_schema(conn)
+    except Exception as exc:
+        print(f"[startup] embedded_content schema check failed -- {type(exc).__name__}: {exc}")
+    yield
+
+
+app = FastAPI(title="FinSight API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -1064,7 +1079,7 @@ def get_latest_simulation(user_id: uuid.UUID, db: Session = Depends(get_db)):
 @app.post("/learning/ask", response_model=schemas.LearningAskResponse)
 def ask_learning_agent(payload: schemas.LearningAskRequest):
     result = generate_answer(payload.question)
-    return schemas.LearningAskResponse(answer=result["answer"], sources=result["sources"])
+    return schemas.LearningAskResponse(**result)
 
 
 # ============================================================
@@ -1167,6 +1182,26 @@ def submit_quiz(user_id: uuid.UUID, payload: schemas.QuizSubmitRequest, db: Sess
     else:                                # failed
         xp_awarded = 0
 
+    # XP is earned once per module step: only the first passing attempt creates
+    # a lesson_completions row. Retakes still get scored, but award 0 XP.
+    if passed:
+        inserted = db.execute(
+            text("""
+                INSERT INTO lesson_completions (user_id, module_step, module_name, xp_earned)
+                VALUES (:user_id, :module_step, :module_name, :xp_earned)
+                ON CONFLICT (user_id, module_step) DO NOTHING
+                RETURNING id
+            """),
+            {
+                "user_id": str(user_id),
+                "module_step": payload.module_step,
+                "module_name": payload.module_name,
+                "xp_earned": xp_awarded,
+            },
+        ).first()
+        if inserted is None:
+            xp_awarded = 0
+
     db.execute(
         text("""
             INSERT INTO quiz_attempts (user_id, module_name, score, total_questions, passed, xp_awarded)
@@ -1181,21 +1216,6 @@ def submit_quiz(user_id: uuid.UUID, payload: schemas.QuizSubmitRequest, db: Sess
             "xp_awarded": xp_awarded,
         },
     )
-
-    if passed:
-        db.execute(
-            text("""
-                INSERT INTO lesson_completions (user_id, module_step, module_name, xp_earned)
-                VALUES (:user_id, :module_step, :module_name, :xp_earned)
-                ON CONFLICT (user_id, module_step) DO NOTHING
-            """),
-            {
-                "user_id": str(user_id),
-                "module_step": payload.module_step,
-                "module_name": payload.module_name,
-                "xp_earned": xp_awarded,
-            },
-        )
 
     db.commit()
 
@@ -1300,16 +1320,38 @@ def get_latest_strategy(user_id: uuid.UUID, db: Session = Depends(get_db)):
     return config
 
 
+def _total_xp(db: Session, user_id: uuid.UUID) -> int:
+    """Total XP = one award per completed module step (shared by /xp and /learning/progress)."""
+    result = db.execute(text("""
+        SELECT COALESCE(SUM(xp_earned), 0) as total_xp
+        FROM lesson_completions
+        WHERE user_id = :user_id
+    """), {"user_id": str(user_id)}).mappings().first()
+    return int(result["total_xp"]) if result else 0
+
+
+@app.get("/users/{user_id}/learning/progress", response_model=schemas.LearningProgressOut)
+def get_learning_progress(user_id: uuid.UUID, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    rows = db.execute(text("""
+        SELECT DISTINCT module_step
+        FROM lesson_completions
+        WHERE user_id = :user_id
+        ORDER BY module_step
+    """), {"user_id": str(user_id)}).scalars().all()
+
+    return {
+        "completed_steps": [int(step) for step in rows],
+        "total_xp": _total_xp(db, user_id),
+    }
+
+
 @app.get("/users/{user_id}/xp", response_model=schemas.XPOut)
 def get_user_xp(user_id: uuid.UUID, db: Session = Depends(get_db)):
-    # Sum all XP from passed quiz attempts
-    result = db.execute(text("""
-        SELECT COALESCE(SUM(xp_awarded), 0) as total_xp
-        FROM quiz_attempts
-        WHERE user_id = :user_id AND passed = true
-    """), {"user_id": str(user_id)}).mappings().first()
-
-    total_xp = int(result["total_xp"]) if result else 0
+    total_xp = _total_xp(db, user_id)
 
     # Calculate level
     if total_xp >= 2000:

@@ -7,3 +7,4 @@ python-dotenv
 google-genai
 groq
 yfinance
+pypdf==6.21.4
