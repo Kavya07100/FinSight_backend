@@ -36,8 +36,8 @@ backtest/simulation engine, the portfolio/transactions ledger, and the two LLM-b
 
 ```bash
 # 1. Clone and enter the project
-git clone <repo-url> finsight_backend
-cd finsight_backend
+git clone <repo-url> finsight
+cd finsight/backend
 
 # 2. Create and activate a virtual environment
 python -m venv venv
