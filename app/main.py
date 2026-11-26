@@ -67,6 +67,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "finsight-backend", "docs": "/docs"}
+
+
+@app.get("/health")
+def health(db: Session = Depends(get_db)):
+    # Touches the DB so uptime pings also keep the Neon compute awake.
+    db.execute(text("SELECT 1"))
+    return {"status": "ok"}
+
+
 # Market Watch's tradable universe -- keep in sync with MARKET_STOCKS in
 # finsight/app/simulate/page.tsx and TICKERS in scripts/ingest_prices.py.
 COMPANY_NAMES = {

@@ -1,0 +1,19 @@
+# Render's free tier sleeps a service after 15 min without traffic, and the
+# next request then waits ~1 min for a cold start. Pinging /health every 10 min
+# keeps it (and the Neon DB compute) awake.
+# Set the repo variable BACKEND_URL (Settings -> Secrets and variables ->
+# Actions -> Variables), e.g. https://finsight-backend.onrender.com
+name: keep-warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    if: ${{ vars.BACKEND_URL != '' }}
+    steps:
+      - name: Ping /health
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "${{ vars.BACKEND_URL }}/health"
